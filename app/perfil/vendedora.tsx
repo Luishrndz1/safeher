@@ -1,24 +1,25 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
+import { BASE_URL } from "../servidor_url";
 import { colores } from "../../constants/colores";
-
 // Importar la imagen del logo
 const logoImage = require("../../assets/images/SafeHER.jpeg");
 
@@ -57,19 +58,18 @@ export default function PerfilVendedora() {
 
   // Datos del perfil de vendedora
   const [perfil, setPerfil] = useState({
-    nombreNegocio: "SafeHER Official Store",
-    nombreVendedora: "Ana Martínez",
-    email: "ana.martinez@safeher.com",
-    telefono: "+52 555 987 6543",
-    direccion: "Av. Reforma 123, CDMX",
-    descripcion:
-      "Tienda especializada en productos de seguridad para mujeres. Todos nuestros productos están verificados y certificados.",
-    fechaRegistro: "15 enero 2024",
-    nivelVendedora: "Premium",
-    calificacion: 4.8,
-    totalVentas: 234,
-    totalProductos: 45,
-    seguidores: 1289,
+    nombreNegocio: "",
+    nombreVendedora: "",
+    email: "",
+    telefono: "",
+    direccion: "",
+    descripcion: "",
+    fechaRegistro: "",
+    nivelVendedora: "",
+    calificacion: 0,
+    totalVentas: 0,
+    totalProductos: 0,
+    seguidores: 0,
   });
 
   // Estados para edición
@@ -225,6 +225,10 @@ export default function PerfilVendedora() {
   const tabIndicatorAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    cargarPerfil();
+  }, []);
+
+  useEffect(() => {
     // Animación de entrada
     Animated.parallel([
       Animated.timing(fadeAnim, {
@@ -267,18 +271,50 @@ export default function PerfilVendedora() {
     }).start();
   }, [selectedTab]);
 
-  const guardarCambios = () => {
-    setPerfil({
-      ...perfil,
-      nombreNegocio: editNombreNegocio,
-      nombreVendedora: editNombreVendedora,
-      email: editEmail,
-      telefono: editTelefono,
-      direccion: editDireccion,
-      descripcion: editDescripcion,
-    });
-    setEditMode(false);
-    Alert.alert("Éxito", "Perfil actualizado correctamente");
+  const guardarCambios = async () => {
+    try {
+      const id = await AsyncStorage.getItem("usuario_id");
+
+      const perfilActualizado = {
+        nombreNegocio: editNombreNegocio,
+        nombreVendedora: editNombreVendedora,
+        email: editEmail,
+        telefono: editTelefono,
+        direccion: editDireccion,
+        descripcion: editDescripcion,
+      };
+
+      console.log("Datos enviados:", perfilActualizado);
+
+      const response = await fetch(`${BASE_URL}/perfil/${id}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(perfilActualizado),
+      });
+
+      const data = await response.json();
+
+      console.log("Respuesta servidor:", data);
+
+      if (response.ok) {
+        // actualizar estado del perfil
+        setPerfil({
+          ...perfil,
+          ...perfilActualizado,
+        });
+
+        setEditMode(false);
+
+        Alert.alert("Éxito", "Perfil actualizado correctamente");
+      } else {
+        Alert.alert("Error", data.mensaje);
+      }
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Error", "No se pudo guardar");
+    }
   };
 
   const cancelarEdicion = () => {
@@ -292,16 +328,60 @@ export default function PerfilVendedora() {
   };
 
   const cerrarSesion = () => {
-    Alert.alert("Cerrar Sesión", "¿Estás segura que deseas cerrar sesión?", [
+    Alert.alert("Cerrar sesión", "¿Deseas cerrar tu sesión?", [
       { text: "Cancelar", style: "cancel" },
       {
-        text: "Cerrar Sesión",
-        onPress: () => router.replace("/"),
-        style: "destructive",
+        text: "Cerrar sesión",
+        onPress: async () => {
+          try {
+            await AsyncStorage.removeItem("usuario_id");
+
+            setMenuVisible(false);
+
+            router.replace("/tabs/index");
+          } catch (error) {
+            console.log("Error al cerrar sesión:", error);
+          }
+        },
       },
     ]);
   };
 
+  const cargarPerfil = async () => {
+    try {
+      const id = await AsyncStorage.getItem("usuario_id");
+      console.log("ID USUARIO:", id);
+
+      const response = await fetch(`${BASE_URL}/perfil/${id}`);
+      const data = await response.json();
+
+      console.log("DATOS PERFIL:", data);
+
+      setPerfil({
+        nombreNegocio: data.nombre_negocio,
+        nombreVendedora: data.nombre,
+        email: data.email,
+        telefono: data.telefono,
+        direccion: data.direccion_negocio,
+        descripcion: data.descripcion_negocio,
+        fechaRegistro: data.fecha_registro,
+        nivelVendedora: "Premium",
+        calificacion: 4.8,
+        totalVentas: 0,
+        totalProductos: 0,
+        seguidores: 0,
+      });
+
+      setEditNombreNegocio(data.nombre_negocio);
+      setEditNombreVendedora(data.nombre);
+      setEditEmail(data.email);
+      setEditTelefono(data.telefono);
+      setEditDireccion(data.direccion_negocio);
+      setEditDescripcion(data.descripcion_negocio);
+    } catch (error) {
+      console.log("ERROR AL CARGAR PERFIL:", error);
+    }
+  };
   const irANuevoProducto = () => {
     router.push("/productos/nuevo");
   };
@@ -455,6 +535,12 @@ export default function PerfilVendedora() {
     </View>
   );
 
+  const formatearFecha = (fecha: string) => {
+    if (!fecha) return "";
+
+    const opciones = { year: "numeric", month: "long", day: "numeric" };
+    return new Date(fecha).toLocaleDateString("es-MX", opciones);
+  };
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor={colores.rosaClaro} barStyle="dark-content" />
@@ -588,7 +674,7 @@ export default function PerfilVendedora() {
               style={[styles.modalItem, styles.modalCerrarSesion]}
               onPress={cerrarSesion}
             >
-              <Text style={styles.modalCerrarSesionText}>🚪 Cerrar Sesión</Text>
+              <Text style={styles.modalCerrarSesionText}>🚪 Cerrar sesión</Text>
             </TouchableOpacity>
           </View>
         </TouchableOpacity>
@@ -675,27 +761,18 @@ export default function PerfilVendedora() {
 
           {!editMode ? (
             // Modo Vista
-            <View style={styles.infoContainer}>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📧 Email:</Text>
-                <Text style={styles.infoValue}>{perfil.email}</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📱 Teléfono:</Text>
-                <Text style={styles.infoValue}>{perfil.telefono}</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📍 Dirección:</Text>
-                <Text style={styles.infoValue}>{perfil.direccion}</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📝 Descripción:</Text>
-                <Text style={styles.infoValueDesc}>{perfil.descripcion}</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📅 Vendedora desde:</Text>
-                <Text style={styles.infoValue}>{perfil.fechaRegistro}</Text>
-              </View>
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>📋 Información del Negocio</Text>
+
+              <Text>📧 Email: {perfil.email}</Text>
+
+              <Text>📱 Teléfono: {perfil.telefono}</Text>
+
+              <Text>📍 Dirección: {perfil.direccion}</Text>
+              <Text>📝 Descripción: {perfil.descripcion}</Text>
+              <Text>
+                📅 Vendedora desde: {formatearFecha(perfil.fechaRegistro)}
+              </Text>
             </View>
           ) : (
             // Modo Edición
@@ -975,11 +1052,15 @@ export default function PerfilVendedora() {
         </View>
 
         {/* Botón Cerrar Sesión */}
-        <TouchableOpacity style={styles.logoutButton} onPress={cerrarSesion}>
-          <Text style={styles.logoutIcon}>🚪</Text>
-          <Text style={styles.logoutText}>Cerrar Sesión</Text>
+        <TouchableOpacity
+          style={[styles.modalItem, styles.modalCerrarSesion]}
+          onPress={() => {
+            setMenuVisible(false);
+            cerrarSesion();
+          }}
+        >
+          <Text style={styles.modalCerrarSesionText}>🚪 Cerrar Sesión</Text>
         </TouchableOpacity>
-
         {/* Espacio inferior */}
         <View style={styles.bottomSpace} />
       </ScrollView>
@@ -1633,5 +1714,40 @@ const styles = StyleSheet.create({
   },
   bottomSpace: {
     height: 20,
+  },
+  card: {
+    backgroundColor: "#fff",
+    borderRadius: 15,
+    padding: 20,
+    marginVertical: 15,
+    shadowColor: "#000",
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+
+  cardTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 15,
+    color: "#333",
+  },
+
+  item: {
+    marginBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+    paddingBottom: 8,
+  },
+
+  label: {
+    fontSize: 13,
+    color: "#888",
+  },
+
+  value: {
+    fontSize: 15,
+    fontWeight: "500",
+    color: "#222",
   },
 });

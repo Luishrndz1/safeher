@@ -5,7 +5,6 @@ import {
   Dimensions,
   Easing,
   Image,
-  Modal,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -22,8 +21,6 @@ const logoImage = require("../../assets/images/SafeHER.jpeg");
 const { width } = Dimensions.get("window");
 
 export default function HomeScreen() {
-  const [menuVisible, setMenuVisible] = useState(false);
-
   // Animaciones
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(50)).current;
@@ -249,7 +246,7 @@ export default function HomeScreen() {
     titulo,
     icono,
   }: {
-    tipo: "usuaria" | "vendedora";
+    tipo: "usuaria";
     titulo: string;
     icono: string;
   }) => {
@@ -307,43 +304,26 @@ export default function HomeScreen() {
       <Animated.View
         style={[
           styles.tarjeta,
-          tipo === "vendedora" && styles.tarjetaVendedora,
           {
             transform: [{ scale: scaleValue }, { translateX: shakeAnim }],
-            opacity:
-              tipo === "usuaria" ? tarjetaRegistroAnim : tarjetaLoginAnim,
+            opacity: tarjetaRegistroAnim,
           },
         ]}
       >
         <View style={styles.tarjetaHeader}>
           <Text style={styles.tarjetaIcono}>{icono}</Text>
-          <Text
-            style={[
-              styles.tarjetaTitulo,
-              tipo === "vendedora" && styles.textoBlanco,
-            ]}
-          >
-            {titulo}
-          </Text>
+          <Text style={styles.tarjetaTitulo}>{titulo}</Text>
         </View>
 
         <TouchableOpacity
           activeOpacity={0.9}
           onPressIn={handlePressIn}
           onPressOut={handlePressOut}
-          style={[
-            styles.btnLogin,
-            tipo === "vendedora" && styles.btnLoginVendedora,
-          ]}
+          style={styles.btnLogin}
           onPress={handleLogin}
         >
           <Text style={styles.btnIcono}>🔑</Text>
-          <Text
-            style={[
-              styles.btnTexto,
-              tipo === "vendedora" && styles.textoBlanco,
-            ]}
-          >
+          <Text style={styles.btnTexto}>
             Iniciar sesión
           </Text>
         </TouchableOpacity>
@@ -355,7 +335,7 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor={colores.rosaClaro} barStyle="dark-content" />
 
-      {/* Navbar con logo de imagen y eslogan */}
+      {/* Navbar con logo de imagen y eslogan - SIN MENÚ HAMBURGUESA */}
       <Animated.View
         style={[
           styles.navbar,
@@ -366,8 +346,8 @@ export default function HomeScreen() {
         ]}
       >
         <View style={styles.navbarContainer}>
-          {/* Logo de imagen y eslogan */}
-          <View style={styles.logoContainer}>
+          {/* Logo de imagen y eslogan - Centrado */}
+          <View style={styles.logoContainerCentered}>
             <Animated.View
               style={[
                 styles.logoImageContainer,
@@ -379,14 +359,14 @@ export default function HomeScreen() {
             >
               <Image
                 source={logoImage}
-                style={styles.logoImage}
+                style={styles.logoImageCentered}
                 resizeMode="contain"
               />
             </Animated.View>
 
             <Animated.Text
               style={[
-                styles.eslogan,
+                styles.esloganCentered,
                 {
                   opacity: esloganOpacity,
                   transform: [{ translateY: esloganTranslate }],
@@ -396,103 +376,8 @@ export default function HomeScreen() {
               Protección y Seguridad para la Mujer
             </Animated.Text>
           </View>
-
-          <TouchableOpacity
-            style={styles.menuButton}
-            onPress={() => setMenuVisible(true)}
-          >
-            <Animated.Text
-              style={[styles.menuIcon, { transform: [{ scale: scaleAnim }] }]}
-            >
-              ☰
-            </Animated.Text>
-          </TouchableOpacity>
         </View>
       </Animated.View>
-
-      {/* Menú Modal ACTUALIZADO */}
-      <Modal
-        visible={menuVisible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={() => setMenuVisible(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setMenuVisible(false)}
-        >
-          <Animated.View
-            style={[
-              styles.modalContent,
-              {
-                transform: [
-                  {
-                    translateY: slideAnim.interpolate({
-                      inputRange: [0, 50],
-                      outputRange: [0, 50],
-                    }),
-                  },
-                ],
-              },
-            ]}
-          >
-            <TouchableOpacity
-              style={styles.modalClose}
-              onPress={() => setMenuVisible(false)}
-            >
-              <Text style={styles.modalCloseText}>✕</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.modalTitle}>Menú</Text>
-
-            {/* Opción Perfil Usuaria */}
-            <TouchableOpacity
-              style={styles.modalItem}
-              onPress={() => {
-                setMenuVisible(false);
-                router.push("/perfil/usuaria");
-              }}
-            >
-              <View style={styles.modalItemContent}>
-                <Text style={styles.modalItemIcon}>👤</Text>
-                <View style={styles.modalItemTextContainer}>
-                  <Text style={styles.modalItemTitle}>Perfil Usuaria</Text>
-                  <Text style={styles.modalItemSubtitle}>
-                    Ver y editar tu perfil
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.modalItemArrow}>→</Text>
-            </TouchableOpacity>
-
-            {/* Opción Perfil Vendedora */}
-            <TouchableOpacity
-              style={styles.modalItem}
-              onPress={() => {
-                setMenuVisible(false);
-                router.push("/perfil/vendedora");
-              }}
-            >
-              <View style={styles.modalItemContent}>
-                <Text style={styles.modalItemIcon}>💼</Text>
-                <View style={styles.modalItemTextContainer}>
-                  <Text style={styles.modalItemTitle}>Perfil Vendedora</Text>
-                  <Text style={styles.modalItemSubtitle}>
-                    Gestiona tu tienda
-                  </Text>
-                </View>
-              </View>
-              <Text style={styles.modalItemArrow}>→</Text>
-            </TouchableOpacity>
-
-            {/* Línea divisoria decorativa */}
-            <View style={styles.modalDivider} />
-
-            <Text style={styles.modalFooterText}>SafeHER v1.0</Text>
-          </Animated.View>
-        </TouchableOpacity>
-      </Modal>
 
       <ScrollView showsVerticalScrollIndicator={false}>
         {/* Hero Section */}
@@ -538,11 +423,6 @@ export default function HomeScreen() {
                 tipo="usuaria"
                 titulo="¿Ya tienes cuenta?"
                 icono="👤"
-              />
-              <TarjetaLogin
-                tipo="vendedora"
-                titulo="¿Ya eres vendedora?"
-                icono="💼"
               />
             </View>
           </View>
@@ -727,18 +607,23 @@ const styles = StyleSheet.create({
   },
   navbarContainer: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    justifyContent: "center", // Centrado en lugar de space-between
     alignItems: "center",
     paddingHorizontal: 20,
   },
-  logoContainer: {
-    flex: 1,
-    marginRight: 15,
+  logoContainerCentered: {
+    alignItems: "center", // Centrar el contenido
+    width: "100%",
   },
   logoImageContainer: {
     marginBottom: 2,
+    alignItems: "center",
   },
   logoImage: {
+    width: 250,
+    height: 75,
+  },
+  logoImageCentered: {
     width: 250,
     height: 75,
   },
@@ -748,125 +633,14 @@ const styles = StyleSheet.create({
     fontWeight: "500",
     letterSpacing: 2,
   },
-  menuButton: {
-    padding: 8,
-    backgroundColor: colores.rosaClaro,
-    borderRadius: 12,
-    width: 44,
-    height: 44,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  menuIcon: {
-    fontSize: 24,
-    color: colores.moradoOscuro,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalContent: {
-    backgroundColor: colores.blanco,
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    padding: 20,
-    minHeight: 300,
-  },
-  modalClose: {
-    alignSelf: "flex-end",
-    padding: 10,
-  },
-  modalCloseText: {
-    fontSize: 24,
-    color: colores.gris,
-  },
-  // Nuevos estilos para el menú
-  modalTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    color: colores.moradoOscuro,
-    marginBottom: 20,
-    marginTop: 10,
+  esloganCentered: {
+    fontSize: 11,
+    color: colores.negro,
+    fontWeight: "500",
+    letterSpacing: 2,
     textAlign: "center",
   },
-  modalItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 15,
-    paddingHorizontal: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colores.rosaClaro,
-    backgroundColor: colores.blanco,
-    borderRadius: 10,
-    marginBottom: 8,
-  },
-  modalItemContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  modalItemIcon: {
-    fontSize: 32,
-    marginRight: 15,
-    width: 45,
-    textAlign: "center",
-  },
-  modalItemTextContainer: {
-    flex: 1,
-  },
-  modalItemTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: colores.moradoOscuro,
-    marginBottom: 4,
-  },
-  modalItemSubtitle: {
-    fontSize: 13,
-    color: colores.gris,
-  },
-  modalItemArrow: {
-    fontSize: 20,
-    color: colores.morado,
-    marginLeft: 10,
-  },
-  modalDivider: {
-    height: 2,
-    backgroundColor: colores.rosaClaro,
-    marginVertical: 20,
-  },
-  modalFooterText: {
-    textAlign: "center",
-    color: colores.gris,
-    fontSize: 12,
-    marginBottom: 10,
-  },
-  // Mantén todos tus estilos existentes aquí abajo...
-  modalItemText: {
-    fontSize: 18,
-    color: colores.moradoOscuro,
-  },
-  modalBotones: {
-    marginTop: 20,
-    gap: 10,
-  },
-  modalBtnUsuaria: {
-    backgroundColor: colores.morado,
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  modalBtnVendedora: {
-    backgroundColor: colores.rosa,
-    padding: 15,
-    borderRadius: 10,
-    alignItems: "center",
-  },
-  modalBtnTexto: {
-    color: colores.blanco,
-    fontWeight: "600",
-  },
+  // Eliminados todos los estilos relacionados con menú hamburguesa y modal
   hero: {
     padding: 20,
   },

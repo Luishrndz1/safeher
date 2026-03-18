@@ -1,25 +1,26 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    Easing,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  Easing,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { colores } from "../../constants/colores";
-
+import { BASE_URL } from "../servidor_url";
 // Importar la imagen del logo
 const logoImage = require("../../assets/images/SafeHER.jpeg");
 
@@ -137,25 +138,57 @@ export default function LoginScreen() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleLogin = () => {
-    if (validateForm()) {
-      setIsLoading(true);
+  const handleLogin = async () => {
+    if (!validateForm()) return;
 
-      // Simular llamada a API
-      setTimeout(() => {
-        setIsLoading(false);
-        // Aquí iría la lógica de autenticación
-        alert(
-          `Bienvenida ${selectedRole === "usuaria" ? "usuaria" : "vendedora"}!\nEmail: ${email}`,
-        );
+    setIsLoading(true);
 
-        // Redirigir según el rol
-        if (selectedRole === "usuaria") {
-          // router.push("/dashboard/usuaria");
-        } else {
-          // router.push("/dashboard/vendedora");
-        }
-      }, 1500);
+    try {
+      const response = await fetch(`${BASE_URL}/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email,
+          password,
+        }),
+      });
+
+      const data = await response.json();
+
+      console.log("DATA COMPLETA:", data);
+
+      await AsyncStorage.setItem("usuario_id", data.usuario.id.toString());
+      console.log("ID GUARDADO:", data.usuario.id);
+
+      if (data.usuario.rol === "vendedora") {
+        router.replace("/perfil/vendedora");
+      }
+
+      // 🔥 Guardar token
+      await AsyncStorage.setItem("usuarioToken", data.token);
+
+      // 🔥 Guardar ID
+      await AsyncStorage.setItem("usuario_id", data.usuario.id.toString());
+
+      const rol = data.usuario?.rol?.toLowerCase();
+      console.log("ROL RECIBIDO:", rol);
+
+      if (rol === "vendedora") {
+        alert("Bienvenida Vendedora 💼");
+        router.replace("/perfil/vendedora");
+      } else if (rol === "usuaria") {
+        alert("Bienvenida Usuaria 👤");
+        router.replace("/perfil/usuaria");
+      } else {
+        alert("Rol no reconocido");
+      }
+    } catch (error) {
+      alert("No se pudo conectar al servidor");
+      console.log(error);
+    } finally {
+      setIsLoading(false);
     }
   };
 

@@ -1,24 +1,27 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import { router } from "expo-router";
+import { BASE_URL } from "../servidor_url";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    Image,
-    Modal,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  Image,
+  Linking,
+  Modal,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
- 
 import { colores } from "../../constants/colores";
-
 // Importar la imagen del logo (ajusta la ruta según tu estructura)
 const logoImage = require("../../assets/images/SafeHER.jpeg");
 
@@ -30,24 +33,35 @@ export default function PerfilUsuaria() {
   const [notificaciones, setNotificaciones] = useState(true);
   const [biometrico, setBiometrico] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
+  const [contactos, setContactos] = useState([]);
+  const [fotoPerfil, setFotoPerfil] = useState(null);
+  const [emergenciaActiva, setEmergenciaActiva] = useState(false);
 
   // Datos del perfil
-  const [perfil, setPerfil] = useState({
-    nombre: "María González",
-    email: "maria.gonzalez@email.com",
-    telefono: "+52 555 123 4567",
-    fechaRegistro: "15 enero 2024",
-    direccion: "Colonia Roma, CDMX",
-    nivelSeguridad: "Alto",
-    contactosConfianza: 3,
-    comprasRealizadas: 12,
-  });
-
+  const [perfil, setPerfil] = useState(null);
   // Estados para edición
-  const [editNombre, setEditNombre] = useState(perfil.nombre);
-  const [editEmail, setEditEmail] = useState(perfil.email);
-  const [editTelefono, setEditTelefono] = useState(perfil.telefono);
-  const [editDireccion, setEditDireccion] = useState(perfil.direccion);
+  const [editNombre, setEditNombre] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editTelefono, setEditTelefono] = useState("");
+
+  useEffect(() => {
+    if (perfil) {
+      setEditNombre(perfil.nombre);
+      setEditEmail(perfil.email);
+      setEditTelefono(perfil.telefono);
+    }
+  }, [perfil]);
+
+  useEffect(() => {
+    const cargarFoto = async () => {
+      const fotoGuardada = await AsyncStorage.getItem("fotoPerfil");
+      if (fotoGuardada) {
+        setFotoPerfil(fotoGuardada);
+      }
+    };
+
+    cargarFoto();
+  }, []);
 
   // Animaciones
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -84,23 +98,293 @@ export default function PerfilUsuaria() {
     ]).start();
   }, []);
 
+  useEffect(() => {
+    const cargarPerfil = async () => {
+      try {
+        console.log("🟣 Iniciando petición...");
+
+        const token = await AsyncStorage.getItem("usuarioToken");
+        console.log("🟣 TOKEN REAL:", token);
+
+        if (!token) {
+          console.log("🔴 No hay token guardado");
+          return;
+        }
+
+        const response = await fetch(`${BASE_URL}/perfil`, {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        });
+
+        console.log("🟣 Status:", response.status);
+
+        const data = await response.json();
+        console.log("🟣 Data:", data);
+
+        if (response.ok) {
+          setPerfil({
+            id: data.usuario.id, // ⭐ IMPORTANTE
+            nombre: data.usuario.nombre,
+            email: data.usuario.email,
+            telefono: data.usuario.telefono,
+            fechaRegistro: "Activa",
+            nivelSeguridad: "Alto",
+            contactosConfianza:
+              data.usuario.contactos?.length || contactos.length,
+            comprasRealizadas: 0,
+          });
+
+          if (data.usuario.foto) {
+            setFotoPerfil(data.usuario.foto);
+          }
+        }
+      } catch (error) {
+        console.log("🔴 ERROR FETCH:", error);
+      }
+    };
+
+    cargarPerfil();
+    cargarContactos();
+  }, []);
+
+  const cargarContactos = async () => {
+    try {
+      const token = await AsyncStorage.getItem("usuarioToken");
+
+      const response = await fetch("http:172.20.10.10:3000/contactos", {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setContactos(data);
+      }
+    } catch (error) {
+      console.log("ERROR CONTACTOS:", error);
+    }
+  };
+
   const guardarCambios = () => {
     setPerfil({
       ...perfil,
       nombre: editNombre,
       email: editEmail,
       telefono: editTelefono,
-      direccion: editDireccion,
     });
     setEditMode(false);
     Alert.alert("Éxito", "Perfil actualizado correctamente");
   };
 
+  // 📞 Llamar
+  const llamarContacto = (telefono) => {
+    const numero = telefono.replace(/\D/g, ""); // elimina espacios y símbolos
+    Linking.openURL(`tel:${numero}`);
+  };
+
+  // 💬 WhatsApp
+  const abrirWhatsApp = async (telefono, mensaje) => {
+    try {
+      const numero = formatearNumero(telefono);
+
+      const url = `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
+
+      const supported = await Linking.canOpenURL(url);
+
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert("Error", "No se pudo abrir WhatsApp");
+      }
+    } catch (error) {
+      console.log(error);
+    }
+  };
+
+  const enviarEmergencia = async () => {
+    try {
+      const response = await fetch("http://TU_IP:3000/emergencia", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          mensaje: "🚨 Necesito ayuda, estoy en peligro",
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        Alert.alert("Alerta enviada", "Tus contactos fueron notificados");
+      } else {
+        Alert.alert("Error", data.error);
+      }
+    } catch (error) {
+      Alert.alert("Error", "No se pudo enviar la alerta");
+    }
+  };
+
+  const enviarWhatsAppATodos = (ubicacion) => {
+    const mensaje =
+      "🚨 EMERGENCIA 🚨\nNecesito ayuda.\nMi ubicación:\n" + ubicacion;
+
+    contactos.forEach((contacto) => {
+      abrirWhatsApp(contacto.telefono, mensaje);
+    });
+  };
+  // 📍 Ver dirección
+  const verDireccion = (direccion) => {
+    const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccion)}`;
+    Linking.openURL(url);
+  };
+
+  // 🚨 Enviar alerta
+  const enviarAlerta = async () => {
+    const ubicacion = await obtenerUbicacion();
+
+    if (!ubicacion) return;
+
+    const response = await fetch("http://TU-IP:3000/alerta", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        usuaria_id: 1,
+        latitud: ubicacion.lat,
+        longitud: ubicacion.lng,
+      }),
+    });
+
+    const data = await response.json();
+
+    Alert.alert(data.mensaje);
+  };
+  // 🚨 Obtener ubicación
+  const obtenerUbicacion = async () => {
+    let { status } = await Location.requestForegroundPermissionsAsync();
+
+    if (status !== "granted") {
+      Alert.alert("Permiso denegado para ubicación");
+      return;
+    }
+
+    let location = await Location.getCurrentPositionAsync({});
+
+    return {
+      lat: location.coords.latitude,
+      lng: location.coords.longitude,
+    };
+  };
+  // 🚨 Enviar SMS a todos los contactos
+  const enviarSMSContactos = async () => {
+    const ubicacion = await obtenerUbicacion();
+    if (!ubicacion) return;
+
+    const mensaje = `🚨 ALERTA: Necesito ayuda urgente.
+Mi ubicación:
+${ubicacion}`;
+
+    contactos.forEach((contacto) => {
+      const numero = contacto.telefono.replace(/\D/g, "");
+
+      Linking.openURL(`sms:${numero}?body=${encodeURIComponent(mensaje)}`);
+    });
+  };
+
+  const formatearNumero = (telefono) => {
+    if (!telefono) return "";
+
+    let numero = telefono.replace(/\D/g, ""); // quitar espacios y símbolos
+
+    // si no tiene código de México lo agrega
+    if (!numero.startsWith("52")) {
+      numero = "52" + numero;
+    }
+
+    return numero;
+  };
+
+  // 🚨 BOTÓN DE EMERGENCIA
+  const activarEmergencia = async () => {
+    try {
+      let { status } = await Location.requestForegroundPermissionsAsync();
+
+      if (status !== "granted") {
+        Alert.alert("Permiso de ubicación denegado");
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({});
+
+      const lat = location.coords.latitude;
+      const lon = location.coords.longitude;
+
+      const ubicacion = `https://maps.google.com/?q=${lat},${lon}`;
+
+      const mensaje =
+        "🚨 EMERGENCIA 🚨\nNecesito ayuda.\nMi ubicación:\n" + ubicacion;
+
+      const token = await AsyncStorage.getItem("usuarioToken");
+
+      // Guardar alerta en servidor
+      await fetch(`${BASE_URL}/alerta-emergencia`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          latitud: lat,
+          longitud: lon,
+          mensaje: mensaje,
+        }),
+      });
+
+      // 🚨 ENVIAR WHATSAPP A TODOS LOS CONTACTOS
+      contactos.forEach((contacto) => {
+        const numero = contacto.telefono.replace(/\D/g, "");
+
+        const url = `https://wa.me/52${numero}?text=${encodeURIComponent(mensaje)}`;
+
+        Linking.openURL(url);
+      });
+
+      Alert.alert(
+        "🚨 Emergencia activada",
+        "Se enviaron mensajes a tus contactos",
+      );
+    } catch (error) {
+      console.log(error);
+      Alert.alert("Error", "No se pudo enviar la alerta");
+    }
+  };
+  // 🚨 Llamar al contacto principal
+  const llamarContactoPrincipal = () => {
+    const principal = contactos.find((c) => c.es_principal);
+
+    if (!principal) {
+      Alert.alert("Error", "No hay contacto principal");
+      return;
+    }
+
+    const numero = principal.telefono.replace(/\D/g, "");
+
+    Linking.openURL(`tel:${numero}`);
+  };
+
   const cancelarEdicion = () => {
-    setEditNombre(perfil.nombre);
-    setEditEmail(perfil.email);
-    setEditTelefono(perfil.telefono);
-    setEditDireccion(perfil.direccion);
+    setEditNombre(perfil?.nombre);
+    setEditEmail(perfil?.email);
+    setEditTelefono(perfil?.telefono);
     setEditMode(false);
   };
 
@@ -119,6 +403,58 @@ export default function PerfilUsuaria() {
     setEditMode(true);
   };
 
+  const elegirFoto = async () => {
+    const permiso = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+    if (!permiso.granted) {
+      Alert.alert("Permiso requerido");
+      return;
+    }
+
+    const resultado = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.7,
+    });
+
+    if (resultado.canceled) return;
+
+    const uri = resultado.assets[0].uri;
+    setFotoPerfil(uri);
+
+    const formData = new FormData();
+
+    formData.append("image", {
+      uri: uri,
+      name: "foto.jpg",
+      type: "image/jpeg",
+    });
+
+    formData.append("id", perfil.id);
+
+    const response = await fetch(`${BASE_URL}/upload-profile`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const data = await response.json();
+
+    if (response.ok) {
+      Alert.alert("Foto actualizada");
+      setFotoPerfil(data.image);
+    }
+  };
+
+  if (!perfil) {
+    return (
+      <SafeAreaView
+        style={{ flex: 1, justifyContent: "center", alignItems: "center" }}
+      >
+        <Text>Cargando perfil...</Text>
+      </SafeAreaView>
+    );
+  }
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar backgroundColor={colores.rosaClaro} barStyle="dark-content" />
@@ -263,16 +599,30 @@ export default function PerfilUsuaria() {
         >
           <View style={styles.avatarContainer}>
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>👤</Text>
+              {fotoPerfil ? (
+                <Image
+                  source={{
+                    uri:
+                      fotoPerfil && fotoPerfil.startsWith("file")
+                        ? fotoPerfil
+                        : `http://172.20.10.1:3000/uploads/${fotoPerfil}`,
+                  }}
+                  style={{ width: 100, height: 100, borderRadius: 50 }}
+                />
+              ) : (
+                <Text style={styles.avatarText}>👤</Text>
+              )}
             </View>
-            <TouchableOpacity style={styles.cameraButton}>
+
+            <TouchableOpacity style={styles.cameraButton} onPress={elegirFoto}>
               <Text style={styles.cameraIcon}>📷</Text>
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.nombreUsuario}>{perfil.nombre}</Text>
+          <Text style={styles.nombreUsuario}>{perfil?.nombre}</Text>
+
           <Text style={styles.nivelSeguridad}>
-            🔒 Nivel de Seguridad: {perfil.nivelSeguridad}
+            🔒 Nivel de Seguridad: {perfil?.nivelSeguridad}
           </Text>
 
           <TouchableOpacity style={styles.editButton} onPress={irAEditarPerfil}>
@@ -298,11 +648,11 @@ export default function PerfilUsuaria() {
           ]}
         >
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{perfil.contactosConfianza}</Text>
+            <Text style={styles.statNumber}>{perfil?.contactosConfianza}</Text>
             <Text style={styles.statLabel}>Contactos de Confianza</Text>
           </View>
           <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{perfil.comprasRealizadas}</Text>
+            <Text style={styles.statNumber}>{perfil?.comprasRealizadas}</Text>
             <Text style={styles.statLabel}>Compras Realizadas</Text>
           </View>
           <View style={styles.statCard}>
@@ -320,19 +670,15 @@ export default function PerfilUsuaria() {
             <View style={styles.infoContainer}>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>📧 Email:</Text>
-                <Text style={styles.infoValue}>{perfil.email}</Text>
+                <Text style={styles.infoValue}>{perfil?.email}</Text>
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>📱 Teléfono:</Text>
-                <Text style={styles.infoValue}>{perfil.telefono}</Text>
-              </View>
-              <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>📍 Dirección:</Text>
-                <Text style={styles.infoValue}>{perfil.direccion}</Text>
+                <Text style={styles.infoValue}>{perfil?.telefono}</Text>
               </View>
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>📅 Miembro desde:</Text>
-                <Text style={styles.infoValue}>{perfil.fechaRegistro}</Text>
+                <Text style={styles.infoValue}>{perfil?.fechaRegistro}</Text>
               </View>
             </View>
           ) : (
@@ -371,18 +717,6 @@ export default function PerfilUsuaria() {
                 />
               </View>
 
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Dirección</Text>
-                <TextInput
-                  style={[styles.input, styles.textArea]}
-                  value={editDireccion}
-                  onChangeText={setEditDireccion}
-                  placeholder="Tu dirección"
-                  multiline
-                  numberOfLines={3}
-                />
-              </View>
-
               <View style={styles.editButtons}>
                 <TouchableOpacity
                   style={[styles.button, styles.cancelButton]}
@@ -417,15 +751,46 @@ export default function PerfilUsuaria() {
             showsHorizontalScrollIndicator={false}
             style={styles.contactosScroll}
           >
-            {[1, 2, 3].map((item) => (
-              <View key={item} style={styles.contactoCard}>
+            {contactos.map((item) => (
+              <View key={item.id} style={styles.contactoCard}>
                 <View style={styles.contactoAvatar}>
                   <Text style={styles.contactoAvatarText}>👤</Text>
                 </View>
-                <Text style={styles.contactoNombre}>Contacto {item}</Text>
-                <Text style={styles.contactoRelacion}>Familiar</Text>
-                <TouchableOpacity style={styles.contactoLlamar}>
-                  <Text style={styles.contactoLlamarText}>📞 Llamar</Text>
+
+                <Text style={styles.contactoNombre}>{item.nombre}</Text>
+
+                <Text style={styles.contactoRelacion}>
+                  {item.parentesco || "Contacto"}
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.contactoBoton}
+                  onPress={() => llamarContacto(item.telefono)}
+                >
+                  <Text style={styles.contactoBotonText}>📞 Llamar</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.contactoBoton}
+                  onPress={() => enviarWhatsApp(item.telefono)}
+                >
+                  <Text style={styles.contactoBotonText}>💬 WhatsApp</Text>
+                </TouchableOpacity>
+
+                {item.direccion && (
+                  <TouchableOpacity
+                    style={styles.contactoBoton}
+                    onPress={() => verDireccion(item.direccion)}
+                  >
+                    <Text style={styles.contactoBotonText}>📍 Dirección</Text>
+                  </TouchableOpacity>
+                )}
+
+                <TouchableOpacity
+                  style={styles.contactoBotonAlerta}
+                  onPress={() => enviarAlerta(item.telefono)}
+                >
+                  <Text style={styles.contactoBotonText}>🚨 Alerta</Text>
                 </TouchableOpacity>
               </View>
             ))}
@@ -477,11 +842,12 @@ export default function PerfilUsuaria() {
         </View>
 
         {/* Botón de Emergencia Rápido */}
-        <TouchableOpacity style={styles.botonEmergencia}>
-          <Text style={styles.botonEmergenciaIcon}>🚨</Text>
-          <Text style={styles.botonEmergenciaText}>BOTÓN DE EMERGENCIA</Text>
+        <TouchableOpacity
+          style={styles.botonEmergencia}
+          onPress={activarEmergencia}
+        >
+          <Text style={styles.textoEmergencia}>🚨 BOTÓN DE EMERGENCIA</Text>
         </TouchableOpacity>
-
         {/* Botón Cerrar Sesión */}
         <TouchableOpacity style={styles.logoutButton} onPress={cerrarSesion}>
           <Text style={styles.logoutIcon}>🚪</Text>
@@ -752,151 +1118,140 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colores.rosa,
   },
-  textArea: {
-    height: 80,
-    textAlignVertical: "top",
-  },
   editButtons: {
     flexDirection: "row",
-    gap: 10,
+    justifyContent: "space-between",
     marginTop: 10,
   },
+
   button: {
     flex: 1,
-    padding: 12,
+    paddingVertical: 12,
     borderRadius: 10,
     alignItems: "center",
+    marginHorizontal: 5,
   },
-  saveButton: {
-    backgroundColor: colores.morado,
-  },
-  saveButtonText: {
-    color: colores.blanco,
-    fontWeight: "600",
-  },
+
   cancelButton: {
-    backgroundColor: colores.rosaClaro,
-    borderWidth: 1,
-    borderColor: colores.rosa,
+    backgroundColor: colores.grisClaro,
   },
+
   cancelButtonText: {
     color: colores.moradoOscuro,
     fontWeight: "600",
   },
+
+  saveButton: {
+    backgroundColor: colores.morado,
+  },
+
+  saveButtonText: {
+    color: colores.blanco,
+    fontWeight: "600",
+  },
+
   contactosScroll: {
     marginTop: 10,
   },
+
   contactoCard: {
     backgroundColor: colores.rosaClaro,
-    padding: 15,
     borderRadius: 15,
+    padding: 15,
     marginRight: 15,
-    width: 140,
+    width: 180,
     alignItems: "center",
   },
+
   contactoAvatar: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: colores.lila,
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 10,
   },
+
   contactoAvatarText: {
     fontSize: 24,
   },
+
   contactoNombre: {
-    fontSize: 14,
-    fontWeight: "600",
+    fontWeight: "700",
     color: colores.moradoOscuro,
-    marginBottom: 5,
   },
+
   contactoRelacion: {
     fontSize: 12,
     color: colores.gris,
     marginBottom: 10,
   },
-  contactoLlamar: {
+
+  contactoBoton: {
     backgroundColor: colores.morado,
-    paddingHorizontal: 15,
-    paddingVertical: 5,
-    borderRadius: 15,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginTop: 5,
   },
-  contactoLlamarText: {
-    fontSize: 12,
+
+  contactoBotonAlerta: {
+    backgroundColor: "#ff4d4d",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    marginTop: 5,
+  },
+
+  contactoBotonText: {
     color: colores.blanco,
+    fontSize: 12,
     fontWeight: "600",
   },
-  configItem: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: colores.rosaClaro,
-  },
-  configInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  configIcon: {
-    fontSize: 18,
-  },
-  configText: {
-    fontSize: 14,
-    color: colores.moradoOscuro,
-  },
+
   botonEmergencia: {
-    backgroundColor: colores.rojo,
-    margin: 20,
-    marginTop: 0,
-    padding: 20,
-    borderRadius: 50,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    shadowColor: colores.rojo,
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  botonEmergenciaIcon: {
-    fontSize: 24,
-    color: colores.blanco,
-  },
-  botonEmergenciaText: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colores.blanco,
-    letterSpacing: 1,
-  },
-  logoutButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
+    backgroundColor: "#ff1a1a",
     marginHorizontal: 20,
-    marginBottom: 20,
-    padding: 15,
-    backgroundColor: colores.rosaClaro,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: colores.rosa,
+    padding: 18,
+    borderRadius: 20,
+    alignItems: "center",
+    marginTop: 10,
   },
+
+  botonEmergenciaIcon: {
+    fontSize: 30,
+    marginBottom: 5,
+    color: "white",
+  },
+
+  botonEmergenciaText: {
+    color: "white",
+    fontWeight: "800",
+    fontSize: 16,
+  },
+
+  logoutButton: {
+    backgroundColor: colores.blanco,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 15,
+    margin: 20,
+    borderRadius: 15,
+  },
+
   logoutIcon: {
     fontSize: 18,
-    color: colores.moradoOscuro,
+    marginRight: 8,
   },
+
   logoutText: {
-    fontSize: 14,
     fontWeight: "600",
     color: colores.moradoOscuro,
   },
+
   bottomSpace: {
-    height: 20,
+    height: 40,
   },
 });

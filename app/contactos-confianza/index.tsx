@@ -1,24 +1,27 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Location from "expo-location";
 import { router } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  FlatList,
+  Image,
+  Linking,
+  Modal,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from "react-native";
 import { colores } from "../../constants/colores";
-
+import { BASE_URL } from "../servidor_url";
 // Importar la imagen del logo
 const logoImage = require("../../assets/images/SafeHER.jpeg");
 
@@ -58,45 +61,44 @@ export default function ContactosConfianza() {
   });
 
   // Lista de contactos de ejemplo
-  const [contactos, setContactos] = useState<ContactoEmergencia[]>([
-    {
-      id: "1",
-      nombre: "María González",
-      telefono: "+52 555 123 4567",
-      parentesco: "Madre",
-      email: "maria.gonzalez@email.com",
-      direccion: "Colonia Roma, CDMX",
-      notificacionesActivas: true,
-      esPrincipal: true,
-    },
-    {
-      id: "2",
-      nombre: "Laura Martínez",
-      telefono: "+52 555 987 6543",
-      parentesco: "Hermana",
-      email: "laura.mtz@email.com",
-      notificacionesActivas: true,
-      esPrincipal: false,
-    },
-    {
-      id: "3",
-      nombre: "Carmen López",
-      telefono: "+52 555 456 7890",
-      parentesco: "Mejor Amiga",
-      direccion: "Colonia Condesa, CDMX",
-      notificacionesActivas: false,
-      esPrincipal: false,
-    },
-    {
-      id: "4",
-      nombre: "Ana Ramírez",
-      telefono: "+52 555 234 5678",
-      parentesco: "Prima",
-      email: "ana.ramirez@email.com",
-      notificacionesActivas: true,
-      esPrincipal: false,
-    },
-  ]);
+  const [contactos, setContactos] = useState<ContactoEmergencia[]>([]);
+  const obtenerToken = async () => {
+    const token = await AsyncStorage.getItem("usuarioToken");
+    return token;
+  };
+  const cargarContactos = async () => {
+    const token = await obtenerToken();
+    try {
+      const response = await fetch(`${BASE_URL}/contactos`, {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        const contactosFormateados = data.map((c: any) => ({
+          id: c.id.toString(),
+          nombre: c.nombre,
+          telefono: c.telefono,
+          parentesco: c.parentesco,
+          email: c.email,
+          direccion: c.direccion,
+          notificacionesActivas: c.notificaciones_activas,
+          esPrincipal: c.es_principal,
+        }));
+
+        setContactos(contactosFormateados);
+      } else {
+        Alert.alert("Error", data.error);
+      }
+    } catch (error) {
+      console.log(error);
+      Alert.alert("Error", "No se pudieron cargar los contactos");
+    }
+  };
 
   // Animaciones
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -104,7 +106,6 @@ export default function ContactosConfianza() {
   const modalScale = useRef(new Animated.Value(0.8)).current;
 
   useEffect(() => {
-    // Animación de entrada
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
@@ -117,6 +118,8 @@ export default function ContactosConfianza() {
         useNativeDriver: true,
       }),
     ]).start();
+
+    cargarContactos(); // 🔥 AQUÍ
   }, []);
 
   // Filtrar contactos por búsqueda
@@ -210,54 +213,72 @@ export default function ContactosConfianza() {
     return true;
   };
 
-  const guardarContacto = () => {
+  const guardarContacto = async () => {
     if (!validarFormulario()) return;
 
-    if (modoEdicion && selectedContacto) {
-      // Actualizar contacto existente
-      setContactos(
-        contactos.map((c) =>
-          c.id === selectedContacto.id
-            ? {
-                ...c,
-                ...formData,
-                email: formData.email || undefined,
-                direccion: formData.direccion || undefined,
-              }
-            : c,
-        ),
-      );
-      Alert.alert("Éxito", "Contacto actualizado correctamente");
-    } else {
-      // Crear nuevo contacto
-      const nuevoContacto: ContactoEmergencia = {
-        id: Date.now().toString(),
-        ...formData,
-        email: formData.email || undefined,
-        direccion: formData.direccion || undefined,
-      };
-      setContactos([...contactos, nuevoContacto]);
-      Alert.alert("Éxito", "Contacto agregado correctamente");
+    try {
+      const token = await obtenerToken();
+
+      if (modoEdicion && selectedContacto) {
+        const response = await fetch(
+          `${BASE_URL}/contactos/${selectedContacto.id}`,
+          {
+            method: "PUT",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(formData),
+          },
+        );
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+
+        Alert.alert("Éxito", "Contacto actualizado 💜");
+      } else {
+        const response = await fetch(`${BASE_URL}/contactos`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(formData),
+        });
+
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+
+        Alert.alert("Éxito", "Contacto agregado 💜");
+      }
+
+      cerrarModal();
+      cargarContactos();
+    } catch (error: any) {
+      console.log(error);
+      Alert.alert("Error", error.message || "No se pudo guardar");
     }
-    cerrarModal();
   };
 
-  const eliminarContacto = () => {
-    if (selectedContacto) {
-      setContactos(contactos.filter((c) => c.id !== selectedContacto.id));
+  const eliminarContacto = async () => {
+    if (!selectedContacto) return;
+
+    try {
+      const token = await obtenerToken();
+      await fetch(`${BASE_URL}/contactos/${selectedContacto.id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
       setModalEliminarVisible(false);
-      Alert.alert("Éxito", "Contacto eliminado correctamente");
+      cargarContactos();
+      Alert.alert("Éxito", "Contacto eliminado 💜");
+    } catch (error) {
+      console.log(error);
+      Alert.alert("Error", "No se pudo eliminar el contacto");
     }
-  };
-
-  const toggleNotificaciones = (id: string) => {
-    setContactos(
-      contactos.map((c) =>
-        c.id === id
-          ? { ...c, notificacionesActivas: !c.notificacionesActivas }
-          : c,
-      ),
-    );
   };
 
   const setComoPrincipal = (id: string) => {
@@ -268,19 +289,99 @@ export default function ContactosConfianza() {
       })),
     );
   };
+  const toggleNotificaciones = (id: string) => {
+    setContactos(
+      contactos.map((c) =>
+        c.id === id
+          ? { ...c, notificacionesActivas: !c.notificacionesActivas }
+          : c,
+      ),
+    );
+  };
 
-  const llamarContacto = (telefono: string) => {
-    Alert.alert("Llamar", `¿Deseas llamar al ${telefono}?`, [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Llamar", onPress: () => console.log("Llamando a:", telefono) },
-    ]);
+  const llamarContacto = async (telefono: string) => {
+    const numero = telefono.replace(/\D/g, "");
+
+    const url = `tel:${numero}`;
+
+    const supported = await Linking.canOpenURL(url);
+
+    if (supported) {
+      await Linking.openURL(url);
+    } else {
+      Alert.alert("Error", "No se pudo abrir la llamada");
+    }
+  };
+
+  const abrirWhatsApp = async (telefono: string) => {
+    const numero = telefono.replace(/\D/g, "");
+
+    const mensaje = "🚨 Hola, necesito ayuda";
+
+    const url = `https://wa.me/52${numero}?text=${encodeURIComponent(mensaje)}`;
+
+    const supported = await Linking.canOpenURL(url);
+
+    if (supported) {
+      Linking.openURL(url);
+    } else {
+      Alert.alert("Error", "No se pudo abrir WhatsApp");
+    }
   };
 
   const enviarMensaje = (telefono: string) => {
-    Alert.alert("Mensaje", `Enviar mensaje a ${telefono}`, [
-      { text: "Cancelar", style: "cancel" },
-      { text: "Enviar", onPress: () => console.log("Mensaje a:", telefono) },
-    ]);
+    const numero = telefono.replace(/\D/g, "");
+    Linking.openURL(`sms:${numero}`);
+  };
+
+  const activarEmergencia = async () => {
+    try {
+      // 1️⃣ Obtener ubicación
+      let { status } = await Location.requestForegroundPermissionsAsync();
+
+      if (status !== "granted") {
+        Alert.alert("Error", "Permiso de ubicación denegado");
+        return;
+      }
+
+      const location = await Location.getCurrentPositionAsync({});
+      const lat = location.coords.latitude;
+      const lon = location.coords.longitude;
+
+      const ubicacion = `https://maps.google.com/?q=${lat},${lon}`;
+
+      const mensaje =
+        "🚨 EMERGENCIA 🚨\nNecesito ayuda. Mi ubicación es:\n" + ubicacion;
+
+      // 2️⃣ Enviar SMS a todos
+      contactos.forEach((contacto) => {
+        const numero = contacto.telefono.replace(/\D/g, "");
+        Linking.openURL(`sms:${numero}?body=${encodeURIComponent(mensaje)}`);
+      });
+
+      // 3️⃣ Llamar al contacto principal
+      const principal = contactos.find((c) => c.esPrincipal);
+
+      if (principal) {
+        const numero = principal.telefono.replace(/\D/g, "");
+        Linking.openURL(`tel:${numero}`);
+      }
+
+      // 4️⃣ Abrir WhatsApp con el primer contacto
+      if (contactos.length > 0) {
+        const numero = contactos[0].telefono.replace(/\D/g, "");
+        const url = `https://wa.me/52${numero}?text=${encodeURIComponent(
+          mensaje,
+        )}`;
+
+        Linking.openURL(url);
+      }
+
+      Alert.alert("🚨 Emergencia enviada", "Se notificó a tus contactos");
+    } catch (error) {
+      console.log(error);
+      Alert.alert("Error", "No se pudo enviar la alerta");
+    }
   };
 
   const renderContacto = ({ item }: { item: ContactoEmergencia }) => (
@@ -355,13 +456,8 @@ export default function ContactosConfianza() {
         )}
       </View>
 
-      {(item.email || item.direccion) && (
-        <View style={styles.contactoExtra}>
-          {item.email && <Text style={styles.extraTexto}>📧 {item.email}</Text>}
-          {item.direccion && (
-            <Text style={styles.extraTexto}>📍 {item.direccion}</Text>
-          )}
-        </View>
+      {item.direccion && (
+        <Text style={styles.extraTexto}>📍 {item.direccion}</Text>
       )}
     </Animated.View>
   );
@@ -506,7 +602,7 @@ export default function ContactosConfianza() {
       <FlatList
         data={contactosFiltrados}
         renderItem={renderContacto}
-        keyExtractor={(item) => item.id}
+        keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={styles.listContainer}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
@@ -549,9 +645,11 @@ export default function ContactosConfianza() {
 
             <ScrollView showsVerticalScrollIndicator={false}>
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>
-                  Nombre completo <Text style={styles.required}>*</Text>
-                </Text>
+                <View style={{ flexDirection: "row" }}>
+                  <Text style={styles.formLabel}>Nombre completo </Text>
+                  <Text style={styles.required}>*</Text>
+                </View>
+
                 <TextInput
                   style={styles.formInput}
                   value={formData.nombre}
@@ -564,9 +662,10 @@ export default function ContactosConfianza() {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>
-                  Teléfono <Text style={styles.required}>*</Text>
-                </Text>
+                <View style={{ flexDirection: "row" }}>
+                  <Text style={styles.formLabel}>Teléfono </Text>
+                  <Text style={styles.required}>*</Text>
+                </View>
                 <TextInput
                   style={styles.formInput}
                   value={formData.telefono}
@@ -580,9 +679,10 @@ export default function ContactosConfianza() {
               </View>
 
               <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>
-                  Parentesco <Text style={styles.required}>*</Text>
-                </Text>
+                <View style={{ flexDirection: "row" }}>
+                  <Text style={styles.formLabel}>Parentesco </Text>
+                  <Text style={styles.required}>*</Text>
+                </View>
                 <TextInput
                   style={styles.formInput}
                   value={formData.parentesco}
@@ -604,7 +704,7 @@ export default function ContactosConfianza() {
                   }
                   placeholder="Ej: contacto@email.com"
                   placeholderTextColor={colores.gris}
-                  keyboardType="email-address"
+                  keyboardType="-address"
                   autoCapitalize="none"
                 />
               </View>
@@ -711,6 +811,12 @@ export default function ContactosConfianza() {
           </View>
         </View>
       </Modal>
+      <TouchableOpacity
+        style={styles.botonEmergencia}
+        onPress={activarEmergencia}
+      >
+        <Text style={styles.textoEmergencia}>🚨 BOTÓN DE EMERGENCIA</Text>
+      </TouchableOpacity>
     </SafeAreaView>
   );
 }
@@ -770,6 +876,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     padding: 20,
+  },
+  botonEmergencia: {
+    backgroundColor: "#ff0033",
+    padding: 20,
+    borderRadius: 15,
+    alignItems: "center",
+    margin: 20,
+  },
+
+  textoEmergencia: {
+    color: "white",
+    fontWeight: "bold",
+    fontSize: 18,
   },
   modalContent: {
     backgroundColor: colores.blanco,
@@ -838,10 +957,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   deleteButton: {
-    backgroundColor: colores.rojo,
+    backgroundColor: colores.error,
   },
   deleteButtonText: {
-    color: colores.blanco,
+    color: colores.negro,
     fontWeight: "600",
   },
   modalClose: {

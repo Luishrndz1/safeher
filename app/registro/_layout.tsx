@@ -1,15 +1,15 @@
 import { Stack } from "expo-router";
-
-export default function RegistroLayout() {
+import { SafeAreaProvider } from "react-native-safe-area-context";
+ 
+export default function RootLayout() {
   return (
-    <Stack>
-      <Stack.Screen
-        name="usuaria"
-        options={{
-          title: "Registro",
-          headerBackTitle: "Atrás",
-        }}
-      />
-    </Stack>
+    <SafeAreaProvider>
+      {/* 👇 Agrega screenOptions global */}
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="registro" />
+        {/* No necesitas agregar "contactos-confianza/index" aquí */}
+      </Stack>
+    </SafeAreaProvider>
   );
 }
